@@ -29,13 +29,26 @@
 
   const startedAt = performance.now();
   let step = 0;
+  let completed = false;
+  const elapsedMs = () => Math.round(performance.now() - startedAt);
+
+  function completeTask() {
+    if (completed) return;
+    completed = true;
+    gtag('event', 'ut_task_complete', {
+      ...context,
+      step_number: step,
+      elapsed_ms: elapsedMs()
+    });
+  }
+
   function track(action, value) {
     gtag('event', 'ut_action', {
       ...context,
       action_name: action,
       ...(value !== undefined && { action_value: String(value) }),
       step_number: ++step,
-      elapsed_ms: Math.round(performance.now() - startedAt)
+      elapsed_ms: elapsedMs()
     });
   }
 
@@ -53,22 +66,57 @@
     ? (button.getAttribute('aria-expanded') === 'true' ? 'open' : 'close')
     : undefined;
 
+  const captionSize = document.getElementById('caption-text-size');
+  const initialCaptionSize = Number(captionSize.defaultValue);
+  let captionMoved = false;
+  function checkCaptionTask() {
+    if (scenario === '1' && captionMoved && Number(captionSize.value) > initialCaptionSize) {
+      completeTask();
+    }
+  }
+
+  const speechPanel = document.getElementById('speech-panel');
+  const listenLanguage = document.getElementById('speech-listen-language');
+  function checkSpeechTask() {
+    if (scenario === '3' && speechPanel.dataset.requestState === 'active' && listenLanguage.dataset.value === 'en') {
+      completeTask();
+    }
+  }
+
+  let deadlineShown = false;
+  if (scenario === '2') {
+    const transcriptionToggle = document.getElementById('transcription-toggle');
+    const deadlineEntry = document.getElementById('transcription-testing-deadline');
+    const observer = new IntersectionObserver(entries => {
+      if (expandedValue(transcriptionToggle) !== 'open') return;
+      if (entries.some(entry => entry.intersectionRatio >= 0.9)) {
+        deadlineShown = true;
+        track('transcription_deadline_visible');
+        observer.disconnect();
+      }
+    }, { threshold: 0.9 });
+    observer.observe(deadlineEntry);
+  }
+
   document.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
 
     if (Object.hasOwn(controls, button.id)) {
       track(controls[button.id], expandedValue(button));
+      if (button.id === 'transcription-close' && deadlineShown) completeTask();
     } else if (button.matches('[data-caption-theme]')) {
       track('caption_theme', button.dataset.captionTheme);
     } else if (button.closest('#speech-language-options')) {
       track('speech_language_selected', button.dataset.value);
+      checkSpeechTask();
     } else if (button.closest('#speech-voice-options')) {
       track('speech_voice_selected', button.dataset.value);
     } else if (button.matches('.speech-panel__request')) {
       track('speech_translation_requested');
     } else if (button.matches('.speech-panel__start')) {
-      track('speech_translation', button.closest('#speech-panel').dataset.requestState === 'active' ? 'on' : 'off');
+      track('speech_translation', speechPanel.dataset.requestState === 'active' ? 'on' : 'off');
+      checkSpeechTask();
     } else if (button.matches('.meeting-toolbar button, .meeting-header button, .caption-overlay button')) {
       track('other_control_clicked', button.getAttribute('aria-label') || 'layout');
     }
@@ -77,13 +125,20 @@
   document.addEventListener('change', event => {
     if (event.target.id === 'caption-text-size') {
       track('caption_text_size', event.target.getAttribute('aria-valuetext'));
+      checkCaptionTask();
     } else if (event.target.matches('[name="caption-position"]')) {
       track('caption_position', event.target.value);
+      captionMoved = true;
+      checkCaptionTask();
     }
   });
 
   document.addEventListener('speech-option-opened', event => {
     track(event.detail === 'speech-voice' ? 'speech_voice_menu' : 'speech_language_menu');
   });
-  document.addEventListener('caption-moved', () => track('caption_moved'));
+  document.addEventListener('caption-moved', () => {
+    track('caption_moved');
+    captionMoved = true;
+    checkCaptionTask();
+  });
 })();

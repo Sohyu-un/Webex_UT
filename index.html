@@ -129,7 +129,7 @@
             <img class="transcription-overview__collapse" src="./src/assets/meeting/transcription-collapse.svg" alt="" />
           </section>
           <div class="transcription-entries">
-            <article class="transcription-entry">
+            <article id="transcription-testing-deadline" class="transcription-entry">
               <div class="transcription-entry__speaker"><img src="./src/assets/meeting/transcription-avatar.png" alt="" /><div><p>Sohyun</p><p>Let's finish testing by Friday.</p></div></div><time>5:27</time>
               <div class="transcription-original" lang="ko">금요일까지 테스트를 마쳐요.</div>
             </article>
@@ -428,7 +428,15 @@
           const rect = captions.getBoundingClientRect();
           const stage = meeting.getBoundingClientRect();
           animations.get(captions)?.cancel();
-          captionDrag = { id: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top, stageX: stage.left, stageY: stage.top };
+          captionDrag = {
+            id: event.pointerId,
+            offsetX: event.clientX - rect.left,
+            offsetY: event.clientY - rect.top,
+            stageX: stage.left,
+            stageY: stage.top,
+            startX: floatingPosition.x,
+            startY: floatingPosition.y
+          };
           captions.setPointerCapture(event.pointerId);
           captions.classList.add('is-dragging');
           setCaptionSettingsOpen(false);
@@ -441,7 +449,6 @@
             x: Math.max(0, Math.min(event.clientX - captionDrag.stageX - captionDrag.offsetX, bounds.width - captions.offsetWidth)),
             y: Math.max(bounds.top, Math.min(event.clientY - captionDrag.stageY - captionDrag.offsetY, bounds.bottom - captions.offsetHeight))
           };
-          captionDrag.moved = true;
           captions.style.left = `${floatingPosition.x}px`;
           captions.style.top = `${floatingPosition.y}px`;
         });
@@ -451,7 +458,9 @@
         }
         captions.addEventListener('pointerup', event => {
           if (captionDrag?.id !== event.pointerId) return;
-          if (captionDrag.moved) document.dispatchEvent(new Event('caption-moved'));
+          if (floatingPosition.x !== captionDrag.startX || floatingPosition.y !== captionDrag.startY) {
+            document.dispatchEvent(new Event('caption-moved'));
+          }
           finishCaptionDrag();
         });
         captions.addEventListener('pointercancel', finishCaptionDrag);
