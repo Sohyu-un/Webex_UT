@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Webex meeting</title>
+    <meta name="ga4-measurement-id" content="G-T772Z66BYD" />
+    <script src="./scripts/usability-analytics.js" defer></script>
     <link rel="stylesheet" href="./src/styles/design-system.css" />
     <link rel="stylesheet" href="./src/styles/meeting.css" />
   </head>
@@ -224,6 +226,7 @@
             Object.assign(menu.style, { width: `${rect.width}px`, maxHeight: `${height}px`, left: `${rect.left}px`, top: 'auto', bottom: 'auto' });
             menu.style.top = `${upwards ? rect.top - menu.getBoundingClientRect().height - 4 : rect.bottom + 4}px`;
             button.setAttribute('aria-expanded', 'true');
+            document.dispatchEvent(new CustomEvent('speech-option-opened', { detail: button.id }));
             (options.find(option => option.getAttribute('aria-selected') === 'true') || options[0]).focus({ preventScroll: true });
           }
           button.addEventListener('click', () => button.getAttribute('aria-expanded') === 'true' ? closeSpeechSelects() : openMenu());
@@ -438,6 +441,7 @@
             x: Math.max(0, Math.min(event.clientX - captionDrag.stageX - captionDrag.offsetX, bounds.width - captions.offsetWidth)),
             y: Math.max(bounds.top, Math.min(event.clientY - captionDrag.stageY - captionDrag.offsetY, bounds.bottom - captions.offsetHeight))
           };
+          captionDrag.moved = true;
           captions.style.left = `${floatingPosition.x}px`;
           captions.style.top = `${floatingPosition.y}px`;
         });
@@ -445,7 +449,11 @@
           captionDrag = null;
           captions.classList.remove('is-dragging');
         }
-        captions.addEventListener('pointerup', finishCaptionDrag);
+        captions.addEventListener('pointerup', event => {
+          if (captionDrag?.id !== event.pointerId) return;
+          if (captionDrag.moved) document.dispatchEvent(new Event('caption-moved'));
+          finishCaptionDrag();
+        });
         captions.addEventListener('pointercancel', finishCaptionDrag);
         captions.addEventListener('lostpointercapture', finishCaptionDrag);
 
