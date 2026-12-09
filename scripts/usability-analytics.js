@@ -2,11 +2,12 @@
   const measurementId = document.querySelector('meta[name="ga4-measurement-id"]').content.trim();
   const url = new URL(window.location.href);
   const scenario = url.searchParams.get('scenario');
-  if (!/^G-[A-Z0-9]+$/.test(measurementId) || !/^[123]$/.test(scenario || '')) return;
+  if (!/^G-[A-Z0-9]+$/.test(measurementId)) return;
 
+  const isScenario = /^[123]$/.test(scenario || '');
   const participant = url.searchParams.get('participant') || '';
   const context = {
-    scenario_id: 'scenario_' + scenario,
+    ...(isScenario && { scenario_id: 'scenario_' + scenario }),
     ...(/^P[0-9]{2,6}$/.test(participant) && { participant_code: participant }),
     ...(url.searchParams.get('ga_debug') === '1' && { debug_mode: true })
   };
@@ -15,7 +16,6 @@
   function gtag() { window.dataLayer.push(arguments); }
   gtag('js', new Date());
   gtag('config', measurementId, {
-    send_page_view: false,
     page_location: url.origin + url.pathname,
     page_referrer: document.referrer ? new URL(document.referrer).origin : '',
     allow_google_signals: false,
@@ -29,14 +29,15 @@
 
   const startedAt = performance.now();
   let step = 0;
-  let completed = false;
+  const completedTasks = new Set();
   const elapsedMs = () => Math.round(performance.now() - startedAt);
 
-  function completeTask() {
-    if (completed) return;
-    completed = true;
+  function completeTask(task) {
+    if (completedTasks.has(task)) return;
+    completedTasks.add(task);
     gtag('event', 'ut_task_complete', {
       ...context,
+      scenario_id: 'scenario_' + task,
       step_number: step,
       elapsed_ms: elapsedMs()
     });
@@ -52,7 +53,7 @@
     });
   }
 
-  gtag('event', 'ut_scenario_start', context);
+  if (isScenario) gtag('event', 'ut_scenario_start', context);
 
   const controls = {
     'caption-settings-toggle': 'caption_settings',
@@ -70,33 +71,31 @@
   const initialCaptionSize = Number(captionSize.defaultValue);
   let captionMoved = false;
   function checkCaptionTask() {
-    if (scenario === '1' && captionMoved && Number(captionSize.value) > initialCaptionSize) {
-      completeTask();
+    if (captionMoved && Number(captionSize.value) > initialCaptionSize) {
+      completeTask('1');
     }
   }
 
   const speechPanel = document.getElementById('speech-panel');
   const listenLanguage = document.getElementById('speech-listen-language');
   function checkSpeechTask() {
-    if (scenario === '3' && speechPanel.dataset.requestState === 'active' && listenLanguage.dataset.value === 'en') {
-      completeTask();
+    if (speechPanel.dataset.requestState === 'active' && listenLanguage.dataset.value === 'en') {
+      completeTask('3');
     }
   }
 
   let deadlineShown = false;
-  if (scenario === '2') {
-    const transcriptionToggle = document.getElementById('transcription-toggle');
-    const deadlineEntry = document.getElementById('transcription-testing-deadline');
-    const observer = new IntersectionObserver(entries => {
-      if (expandedValue(transcriptionToggle) !== 'open') return;
-      if (entries.some(entry => entry.intersectionRatio >= 0.9)) {
-        deadlineShown = true;
-        track('transcription_deadline_visible');
-        observer.disconnect();
-      }
-    }, { threshold: 0.9 });
-    observer.observe(deadlineEntry);
-  }
+  const transcriptionToggle = document.getElementById('transcription-toggle');
+  const deadlineEntry = document.getElementById('transcription-testing-deadline');
+  const observer = new IntersectionObserver(entries => {
+    if (expandedValue(transcriptionToggle) !== 'open') return;
+    if (entries.some(entry => entry.intersectionRatio >= 0.9)) {
+      deadlineShown = true;
+      track('transcription_deadline_visible');
+      observer.disconnect();
+    }
+  }, { threshold: 0.9 });
+  observer.observe(deadlineEntry);
 
   document.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -104,7 +103,7 @@
 
     if (Object.hasOwn(controls, button.id)) {
       track(controls[button.id], expandedValue(button));
-      if (button.id === 'transcription-close' && deadlineShown) completeTask();
+      if (button.id === 'transcription-close' && deadlineShown) completeTask('2');
     } else if (button.matches('[data-caption-theme]')) {
       track('caption_theme', button.dataset.captionTheme);
     } else if (button.closest('#speech-language-options')) {
